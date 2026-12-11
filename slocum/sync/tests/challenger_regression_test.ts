@@ -664,8 +664,8 @@ Deno.test("Probe 4a: logs/*.log truncation (including 0-byte copytruncate) and i
         .prepare("SELECT payload_text FROM outbox WHERE endpoint = '/stream/slocum' ORDER BY created_at ASC, id ASC")
         .all() as { payload_text: string }[];
       const lastEvent = JSON.parse(outboxRows[outboxRows.length - 1].payload_text.trim());
-      assert.equal(lastEvent.byte_offset_start, 0);
-      assert.equal(lastEvent.byte_offset_end, afterTruncateMsg.length);
+      assert.equal(lastEvent.payload.byte_offset_start, 0);
+      assert.equal(lastEvent.payload.byte_offset_end, afterTruncateMsg.length);
     } finally {
       db.close();
     }
@@ -821,10 +821,11 @@ Deno.test("Probe 5: Adversarial NMEA boundaries, gps_valid=f, non-ASCII/large lo
     log_file_path: null,
   };
   const { surface } = transformSurfaceEvent(seRow);
-  assert.equal(surface.gps_valid, false);
-  assert.equal(surface.geometry, null);
-  assert.equal(surface.next_waypoint, null);
-  assert.equal(surface.counts?.mission_errors, 0);
+  assert.equal(surface.payload.gps_valid, false);
+  assert.equal(surface.lon, undefined);
+  assert.equal(surface.lat, undefined);
+  assert.equal(surface.payload.next_waypoint, null);
+  assert.equal(surface.payload.counts?.mission_errors, 0);
 
   await withTempDir(async (dir) => {
     // Non-ASCII & large (>1 MB) log + outbox HTTP 400 / 503 / connection refused -> dead_letter at 20 -> --force

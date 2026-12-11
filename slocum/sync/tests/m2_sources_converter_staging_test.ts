@@ -379,14 +379,14 @@ Deno.test("staging.ts writes atomic layout under <stagingRoot>/<glider>/<format>
 
     // Deterministic events NDJSON staging (overwrites idempotently on repeat)
     const ev1: GpsRtdEvent = {
-      id: "sl_936:surface_movements:2700",
       time: "2026-07-03T10:54:44.266Z",
       platform: "sl_936",
       substream: "gps",
-      deployment: "sl_936-2026-07-03T10:59",
-      type: "Feature",
-      geometry: { type: "Point", coordinates: [18.946933, 69.643017] },
-      properties: {
+      source: "sl_936_20260705T105821_network_net_0.log",
+      lon: 18.946933,
+      lat: 69.643017,
+      payload: {
+        deployment: "sl_936-2026-07-03T10:59",
         source: "surface_movements",
         source_id: 2700,
         dock_server_connection_id: 2114,
@@ -398,9 +398,8 @@ Deno.test("staging.ts writes atomic layout under <stagingRoot>/<glider>/<format>
     };
     const ev2: GpsRtdEvent = {
       ...ev1,
-      id: "sl_936:surface_movements:2701",
       time: "2026-07-05T10:55:39.903Z",
-      properties: { ...ev1.properties, source_id: 2701 },
+      payload: { ...ev1.payload, source_id: 2701 },
     };
 
     const run1 = await stageEventsNdjson({

@@ -1,5 +1,3 @@
-import type { Feature, Point } from "geojson";
-
 export type SyncCommand =
   | "sync"
   | "bootstrap"
@@ -220,15 +218,24 @@ export interface GliderMissedConnectionAlertRow {
   log_file_path?: string | null;
 }
 
-export interface BaseRtdEvent {
-  id: string;
+export interface BaseRtdEvent<
+  TSubstream extends Substream = Substream,
+  TPayload extends Record<string, unknown> = Record<string, unknown>,
+> {
   time: string;
   platform: string;
-  substream: Substream;
-  deployment?: string | null;
+  substream: TSubstream;
+  source?: string;
+  received?: string;
+  lon?: number;
+  lat?: number;
+  depth?: number;
+  dive?: number;
+  payload: TPayload;
 }
 
-export interface GpsFeatureProperties {
+export interface GpsEventPayload extends Record<string, unknown> {
+  deployment?: string | null;
   source: "surface_movements";
   source_id: number;
   dock_server_connection_id: number;
@@ -238,12 +245,10 @@ export interface GpsFeatureProperties {
   gps_lon_nmea: number;
 }
 
-export type GpsRtdEvent =
-  & Feature<Point, GpsFeatureProperties>
-  & BaseRtdEvent
-  & {
-    substream: "gps";
-  };
+export interface GpsRtdEvent extends BaseRtdEvent<"gps", GpsEventPayload> {
+  lon: number;
+  lat: number;
+}
 
 export interface SurfaceNextWaypoint {
   lat: number;
@@ -264,16 +269,16 @@ export interface SurfaceEventCounts {
   total_warnings: number | null;
 }
 
-export interface SurfaceRtdEvent extends BaseRtdEvent {
-  substream: "surface";
+export interface SurfaceEventPayload extends Record<string, unknown> {
+  deployment?: string | null;
   source: "surface_events";
   source_id: number;
   dock_server_connection_id: number;
   mission_execution_segment_id: number | null;
+  log_file_path?: string | null;
   surface_time: string;
   gps_time: string | null;
   gps_valid: boolean;
-  geometry: Point | null;
   reason: string;
   more_details: string | null;
   abort: boolean;
@@ -282,14 +287,16 @@ export interface SurfaceRtdEvent extends BaseRtdEvent {
   counts: SurfaceEventCounts;
 }
 
+export type SurfaceRtdEvent = BaseRtdEvent<"surface", SurfaceEventPayload>;
+
 export type AlertSource =
   | "surface_events"
   | "mission_execution_abort_alerts"
   | "out_of_band_abort_alerts"
   | "glider_missed_connection_alerts";
 
-export interface AlertRtdEvent extends BaseRtdEvent {
-  substream: "alert";
+export interface AlertEventPayload extends Record<string, unknown> {
+  deployment?: string | null;
   alert_source: AlertSource;
   alert_type: string;
   severity: "error" | "warning" | "info";
@@ -304,14 +311,16 @@ export interface AlertRtdEvent extends BaseRtdEvent {
   prior_connection_end?: string | null;
 }
 
+export type AlertRtdEvent = BaseRtdEvent<"alert", AlertEventPayload>;
+
 export type FileEventSource =
   | "zmodem_transfers"
   | "from-glider"
   | "logs"
   | "xba_conversion";
 
-export interface FileRtdEvent extends BaseRtdEvent {
-  substream: "file";
+export interface FileEventPayload extends Record<string, unknown> {
+  deployment?: string | null;
   source: FileEventSource;
   filename: string;
   format: string;
@@ -327,6 +336,8 @@ export interface FileRtdEvent extends BaseRtdEvent {
   line_count?: number;
   dock_server_connection_id?: number | null;
 }
+
+export type FileRtdEvent = BaseRtdEvent<"file", FileEventPayload>;
 
 export type RtdEvent =
   | GpsRtdEvent

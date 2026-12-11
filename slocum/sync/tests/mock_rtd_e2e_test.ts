@@ -65,11 +65,57 @@ class MockRtdServer {
           );
         }
 
-        if (url.pathname === "/slocum/xba" || url.pathname === "/stream/slocum") {
+        if (url.pathname === "/slocum/xba") {
           return new Response(JSON.stringify({ ok: true }), {
             status: 200,
             headers: { "content-type": "application/json" },
           });
+        }
+
+        if (url.pathname === "/stream/slocum") {
+          const lines = bodyText.trim().split("\n").filter((l) => l.length > 0);
+          if (lines.length === 0 || lines.length > 2000) {
+            return new Response("Invalid record count", { status: 400 });
+          }
+          for (const line of lines) {
+            let rec: Record<string, unknown>;
+            try {
+              rec = JSON.parse(line);
+            } catch {
+              return new Response("Invalid JSON", { status: 400 });
+            }
+            if (
+              typeof rec.platform !== "string" ||
+              !rec.platform ||
+              typeof rec.time !== "string" ||
+              !rec.time ||
+              typeof rec.payload !== "object" ||
+              rec.payload === null ||
+              Array.isArray(rec.payload) ||
+              "id" in rec ||
+              "geometry" in rec ||
+              (rec.lon !== undefined &&
+                (typeof rec.lon !== "number" || !Number.isFinite(rec.lon))) ||
+              (rec.lat !== undefined &&
+                (typeof rec.lat !== "number" || !Number.isFinite(rec.lat)))
+            ) {
+              return new Response(`Invalid RTD message envelope: ${line}`, {
+                status: 400,
+              });
+            }
+          }
+          return new Response(
+            JSON.stringify({
+              stream: "slocum",
+              inserted: lines.length,
+              duplicates: 0,
+              total: lines.length,
+            }),
+            {
+              status: 201,
+              headers: { "content-type": "application/json" },
+            },
+          );
         }
 
         return new Response("Not Found", { status: 404 });
@@ -292,7 +338,14 @@ Deno.test("E2E sync via CLI subprocess: TSV + binaries + logs + mock RTD + sha25
         assert.ok(req.bodyText.endsWith("\n"));
         for (const line of req.bodyText.trim().split("\n")) {
           const parsed = JSON.parse(line);
-          assert.ok(parsed.id && parsed.time && parsed.platform && parsed.substream);
+          assert.ok(
+            !("id" in parsed) &&
+              parsed.time &&
+              parsed.platform &&
+              parsed.substream &&
+              typeof parsed.payload === "object" &&
+              parsed.payload !== null,
+          );
           receivedSubstreams.add(parsed.substream);
         }
       }
@@ -746,13 +799,13 @@ Deno.test("E2E bootstrap --dry-run and backfill-xba (--dry-run & live mock RTD) 
         extraEventSinks: [bwMockSink],
       });
       const gpsEv: GpsRtdEvent = {
-        id: "sl_936:surface_movements:1",
         time: "2026-07-15T12:00:00.000Z",
         platform: "sl_936",
         substream: "gps",
-        type: "Feature",
-        geometry: { type: "Point", coordinates: [18.9, 69.6] },
-        properties: {
+        source: "surface_movements",
+        lon: 18.9,
+        lat: 69.6,
+        payload: {
           source: "surface_movements",
           source_id: 1,
           dock_server_connection_id: 1,
@@ -763,15 +816,17 @@ Deno.test("E2E bootstrap --dry-run and backfill-xba (--dry-run & live mock RTD) 
         },
       };
       const alertEv: RtdEvent = {
-        id: "sl_936:alert:1",
         time: "2026-07-15T12:00:00.000Z",
         platform: "sl_936",
         substream: "alert",
-        alert_source: "out_of_band_abort_alerts",
-        alert_type: "TEST",
-        severity: "error",
-        source_id: 1,
-        acknowledged: false,
+        source: "out_of_band_abort_alerts",
+        payload: {
+          alert_source: "out_of_band_abort_alerts",
+          alert_type: "TEST",
+          severity: "error",
+          source_id: 1,
+          acknowledged: false,
+        },
       };
       await router.dispatchEvents([gpsEv, alertEv]);
       assert.equal(bwReceived.length, 1);

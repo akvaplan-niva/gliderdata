@@ -1,4 +1,3 @@
-import type { Point } from "geojson";
 import { parseNmeaCoords, toFiniteNumber } from "./nmea.ts";
 import type {
   AlertRtdEvent,
@@ -197,23 +196,23 @@ export function transformSurfaceMovementToGpsEvent(
 
   const platform = resolveGliderName(row.glider_name, row.log_file_path);
   const idNum = Number(row.id);
+  const logFilePath = normalizeNullableString(row.log_file_path);
+  const received = utcIso(row.creation_date_time) ?? undefined;
 
   return {
-    id: `${platform}:surface_movements:${idNum}`,
     time,
     platform,
     substream: "gps",
-    deployment: normalizeNullableString(row.deployment_name),
-    type: "Feature",
-    geometry: {
-      type: "Point",
-      coordinates: [coords.lon, coords.lat],
-    },
-    properties: {
+    source: logFilePath ?? "surface_movements",
+    ...(received ? { received } : {}),
+    lon: coords.lon,
+    lat: coords.lat,
+    payload: {
+      deployment: normalizeNullableString(row.deployment_name),
       source: "surface_movements",
       source_id: idNum,
       dock_server_connection_id: Number(row.dock_server_connection_id),
-      log_file_path: normalizeNullableString(row.log_file_path),
+      log_file_path: logFilePath,
       gps_valid: true,
       gps_lat_nmea: latNmea,
       gps_lon_nmea: lonNmea,
@@ -239,11 +238,10 @@ export function transformSurfaceEvent(
     utcIso(row.gps_date_time) ??
     new Date(0).toISOString();
   const gpsTime = utcIso(row.gps_date_time);
+  const received = utcIso(row.time_of_last_update) ?? undefined;
+  const logFilePath = normalizeNullableString(row.log_file_path);
   const gpsValid = normalizeBool(row.gps_valid);
   const coords = gpsValid ? parseNmeaCoords(row.gps_lat, row.gps_lon) : null;
-  const geometry: Point | null = coords
-    ? { type: "Point", coordinates: [coords.lon, coords.lat] }
-    : null;
 
   const wpCoords = parseNmeaCoords(
     row.next_waypoint_lat,
@@ -264,53 +262,61 @@ export function transformSurfaceEvent(
   const moreDetails = normalizeNullableString(row.more_details);
 
   const surface: SurfaceRtdEvent = {
-    id: `${platform}:surface_events:${idNum}`,
     time: surfaceTime,
     platform,
     substream: "surface",
-    deployment,
-    source: "surface_events",
-    source_id: idNum,
-    dock_server_connection_id: Number(row.dock_server_connection_id),
-    mission_execution_segment_id: normalizeNullableNumber(
-      row.mission_execution_segment_id,
-    ),
-    surface_time: surfaceTime,
-    gps_time: gpsTime,
-    gps_valid: gpsValid,
-    geometry,
-    reason,
-    more_details: moreDetails,
-    abort,
-    abort_time: abortTime,
-    next_waypoint: nextWaypoint,
-    counts: {
-      mission_errors: normalizeNullableNumber(row.mission_errors),
-      mission_oddities: normalizeNullableNumber(row.mission_oddities),
-      mission_warnings: normalizeNullableNumber(row.mission_warnings),
-      segment_errors: normalizeNullableNumber(row.segment_errors),
-      segment_oddities: normalizeNullableNumber(row.segment_oddities),
-      segment_warnings: normalizeNullableNumber(row.segment_warnings),
-      total_errors: normalizeNullableNumber(row.total_errors),
-      total_oddities: normalizeNullableNumber(row.total_oddities),
-      total_warnings: normalizeNullableNumber(row.total_warnings),
+    source: logFilePath ?? "surface_events",
+    ...(received ? { received } : {}),
+    ...(coords ? { lon: coords.lon, lat: coords.lat } : {}),
+    payload: {
+      deployment,
+      source: "surface_events",
+      source_id: idNum,
+      dock_server_connection_id: Number(row.dock_server_connection_id),
+      mission_execution_segment_id: normalizeNullableNumber(
+        row.mission_execution_segment_id,
+      ),
+      log_file_path: logFilePath,
+      surface_time: surfaceTime,
+      gps_time: gpsTime,
+      gps_valid: gpsValid,
+      reason,
+      more_details: moreDetails,
+      abort,
+      abort_time: abortTime,
+      next_waypoint: nextWaypoint,
+      counts: {
+        mission_errors: normalizeNullableNumber(row.mission_errors),
+        mission_oddities: normalizeNullableNumber(row.mission_oddities),
+        mission_warnings: normalizeNullableNumber(row.mission_warnings),
+        segment_errors: normalizeNullableNumber(row.segment_errors),
+        segment_oddities: normalizeNullableNumber(row.segment_oddities),
+        segment_warnings: normalizeNullableNumber(row.segment_warnings),
+        total_errors: normalizeNullableNumber(row.total_errors),
+        total_oddities: normalizeNullableNumber(row.total_oddities),
+        total_warnings: normalizeNullableNumber(row.total_warnings),
+      },
     },
   };
 
   let alert: AlertRtdEvent | null = null;
   if (abort) {
     alert = {
-      id: `${platform}:surface_events_abort:${idNum}`,
       time: abortTime ?? surfaceTime,
       platform,
       substream: "alert",
-      deployment,
-      alert_source: "surface_events",
-      alert_type: reason || "surface_abort",
-      severity: "error",
-      source_id: idNum,
-      details: moreDetails,
-      acknowledged: false,
+      source: "surface_events",
+      ...(received ? { received } : {}),
+      ...(coords ? { lon: coords.lon, lat: coords.lat } : {}),
+      payload: {
+        deployment,
+        alert_source: "surface_events",
+        alert_type: reason || "surface_abort",
+        severity: "error",
+        source_id: idNum,
+        details: moreDetails,
+        acknowledged: false,
+      },
     };
   }
 
@@ -325,23 +331,27 @@ export function transformMissionExecutionAbortAlert(
     utcIso(row.abort_date_time) ??
     utcIso(row.creation_date_time) ??
     new Date(0).toISOString();
+  const received = utcIso(row.creation_date_time) ?? undefined;
   const idNum = Number(row.id);
 
   return {
-    id: `${platform}:mission_execution_abort_alerts:${idNum}`,
     time,
     platform,
     substream: "alert",
-    deployment: normalizeNullableString(row.deployment_name),
-    alert_source: "mission_execution_abort_alerts",
-    alert_type: normalizeNullableString(row.type) ?? "MISSION_ABORT",
-    severity: "error",
-    source_id: idNum,
-    acknowledged: normalizeBool(row.acknowledged),
-    abort_cause: normalizeNullableString(row.abort_cause),
-    abort_details: normalizeNullableString(row.abort_details),
-    segment: normalizeNullableString(row.segment),
-    mission_name: normalizeNullableString(row.mission_name),
+    source: "mission_execution_abort_alerts",
+    ...(received ? { received } : {}),
+    payload: {
+      deployment: normalizeNullableString(row.deployment_name),
+      alert_source: "mission_execution_abort_alerts",
+      alert_type: normalizeNullableString(row.type) ?? "MISSION_ABORT",
+      severity: "error",
+      source_id: idNum,
+      acknowledged: normalizeBool(row.acknowledged),
+      abort_cause: normalizeNullableString(row.abort_cause),
+      abort_details: normalizeNullableString(row.abort_details),
+      segment: normalizeNullableString(row.segment),
+      mission_name: normalizeNullableString(row.mission_name),
+    },
   };
 }
 
@@ -353,19 +363,23 @@ export function transformOutOfBandAbortAlert(
     utcIso(row.abort_date_time) ??
     utcIso(row.creation_date_time) ??
     new Date(0).toISOString();
+  const received = utcIso(row.creation_date_time) ?? undefined;
   const idNum = Number(row.id);
 
   return {
-    id: `${platform}:out_of_band_abort_alerts:${idNum}`,
     time,
     platform,
     substream: "alert",
-    deployment: normalizeNullableString(row.deployment_name),
-    alert_source: "out_of_band_abort_alerts",
-    alert_type: normalizeNullableString(row.type) ?? "OUT_OF_BAND_ABORT",
-    severity: "error",
-    source_id: idNum,
-    acknowledged: normalizeBool(row.acknowledged),
+    source: "out_of_band_abort_alerts",
+    ...(received ? { received } : {}),
+    payload: {
+      deployment: normalizeNullableString(row.deployment_name),
+      alert_source: "out_of_band_abort_alerts",
+      alert_type: normalizeNullableString(row.type) ?? "OUT_OF_BAND_ABORT",
+      severity: "error",
+      source_id: idNum,
+      acknowledged: normalizeBool(row.acknowledged),
+    },
   };
 }
 
@@ -377,18 +391,20 @@ export function transformGliderMissedConnectionAlert(
   const idNum = Number(row.id);
 
   return {
-    id: `${platform}:glider_missed_connection_alerts:${idNum}`,
     time,
     platform,
     substream: "alert",
-    deployment: normalizeNullableString(row.deployment_name),
-    alert_source: "glider_missed_connection_alerts",
-    alert_type: normalizeNullableString(row.type) ?? "MISSED_CONNECTION",
-    severity: "warning",
-    source_id: idNum,
-    acknowledged: normalizeBool(row.acknowledged),
-    prior_connection_id: Number(row.prior_dock_server_connection_id),
-    prior_connection_end: utcIso(row.prior_connection_end),
+    source: "glider_missed_connection_alerts",
+    payload: {
+      deployment: normalizeNullableString(row.deployment_name),
+      alert_source: "glider_missed_connection_alerts",
+      alert_type: normalizeNullableString(row.type) ?? "MISSED_CONNECTION",
+      severity: "warning",
+      source_id: idNum,
+      acknowledged: normalizeBool(row.acknowledged),
+      prior_connection_id: Number(row.prior_dock_server_connection_id),
+      prior_connection_end: utcIso(row.prior_connection_end),
+    },
   };
 }
 
@@ -416,22 +432,24 @@ export function transformZmodemTransferToFileEvent(
   const numBytes = normalizeNullableNumber(row.num_bytes_transferred);
 
   return {
-    id: `${platform}:file:${filename}:${sha256 ?? transferId}`,
     time,
     platform,
     substream: "file",
-    deployment: normalizeNullableString(row.deployment_name),
     source: "zmodem_transfers",
-    filename,
-    format: opts.format ?? formatFromFilename(filename),
-    sha256,
-    byte_size: opts.byteSize ?? numBytes,
-    staged_path: opts.stagedPath ?? null,
-    xba_filename: opts.xbaFilename ?? null,
-    xba_staged_path: opts.xbaStagedPath ?? null,
-    transfer_id: transferId,
-    num_bytes_transferred: numBytes,
-    dock_server_connection_id: Number(row.dock_server_connection_id),
+    payload: {
+      deployment: normalizeNullableString(row.deployment_name),
+      source: "zmodem_transfers",
+      filename,
+      format: opts.format ?? formatFromFilename(filename),
+      sha256,
+      byte_size: opts.byteSize ?? numBytes,
+      staged_path: opts.stagedPath ?? null,
+      xba_filename: opts.xbaFilename ?? null,
+      xba_staged_path: opts.xbaStagedPath ?? null,
+      transfer_id: transferId,
+      num_bytes_transferred: numBytes,
+      dock_server_connection_id: Number(row.dock_server_connection_id),
+    },
   };
 }
 
@@ -453,21 +471,24 @@ export interface FilesystemFileEventInput {
 export function transformFilesystemFileEvent(
   input: FilesystemFileEventInput,
 ): FileRtdEvent {
+  const source = input.source ?? "from-glider";
   return {
-    id: `${input.platform}:file:${input.filename}:${input.sha256}`,
     time: utcIso(input.time) ?? input.time,
     platform: input.platform,
     substream: "file",
-    deployment: input.deployment ?? null,
-    source: input.source ?? "from-glider",
-    filename: input.filename,
-    format: input.format,
-    sha256: input.sha256,
-    byte_size: input.byteSize,
-    staged_path: input.stagedPath,
-    xba_filename: input.xbaFilename ?? null,
-    xba_staged_path: input.xbaStagedPath ?? null,
-    transfer_id: input.transferId ?? null,
+    source,
+    payload: {
+      deployment: input.deployment ?? null,
+      source,
+      filename: input.filename,
+      format: input.format,
+      sha256: input.sha256,
+      byte_size: input.byteSize,
+      staged_path: input.stagedPath,
+      xba_filename: input.xbaFilename ?? null,
+      xba_staged_path: input.xbaStagedPath ?? null,
+      transfer_id: input.transferId ?? null,
+    },
   };
 }
 
@@ -488,19 +509,21 @@ export function transformLogAppendFileEvent(
   input: LogAppendFileEventInput,
 ): FileRtdEvent {
   return {
-    id: `${input.platform}:file:${input.filename}:${input.sha256}:${input.byteOffsetEnd}`,
     time: utcIso(input.time) ?? input.time,
     platform: input.platform,
     substream: "file",
-    deployment: input.deployment ?? null,
     source: "logs",
-    filename: input.filename,
-    format: "logs",
-    sha256: input.sha256,
-    byte_size: input.byteSize,
-    staged_path: input.stagedPath,
-    byte_offset_start: input.byteOffsetStart,
-    byte_offset_end: input.byteOffsetEnd,
-    line_count: input.lineCount,
+    payload: {
+      deployment: input.deployment ?? null,
+      source: "logs",
+      filename: input.filename,
+      format: "logs",
+      sha256: input.sha256,
+      byte_size: input.byteSize,
+      staged_path: input.stagedPath,
+      byte_offset_start: input.byteOffsetStart,
+      byte_offset_end: input.byteOffsetEnd,
+      line_count: input.lineCount,
+    },
   };
 }

@@ -223,7 +223,14 @@ async function cacExistsInAnyCache(
 
 function compareEvents(a: RtdEvent, b: RtdEvent): number {
   if (a.time !== b.time) return a.time < b.time ? -1 : 1;
-  return a.id < b.id ? -1 : a.id > b.id ? 1 : 0;
+  if (a.substream !== b.substream) return a.substream < b.substream ? -1 : 1;
+  if (a.platform !== b.platform) return a.platform < b.platform ? -1 : 1;
+  const sa = a.source ?? "";
+  const sb = b.source ?? "";
+  if (sa !== sb) return sa < sb ? -1 : 1;
+  const pa = JSON.stringify(a.payload);
+  const pb = JSON.stringify(b.payload);
+  return pa < pb ? -1 : pa > pb ? 1 : 0;
 }
 
 function pickLaterIso(a?: string, b?: string | null): string | undefined {

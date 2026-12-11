@@ -196,33 +196,31 @@ Deno.test("July 2026 TSV fixture transformation: surface_movements, surface_even
   }
 
   assert.equal(gpsEvents.length, 287);
-  const ev2700 = gpsEvents.find((e) => e.properties.source_id === 2700);
+  const ev2700 = gpsEvents.find((e) => e.payload.source_id === 2700);
   assert.ok(ev2700, "Row 2700 should produce a GPS event");
-  assert.equal(ev2700.id, "sl_936:surface_movements:2700");
+  assert.equal("id" in ev2700, false);
   assert.equal(ev2700.time, "2026-07-03T10:54:44.266Z");
   assert.equal(ev2700.platform, "sl_936");
   assert.equal(ev2700.substream, "gps");
-  assert.equal(ev2700.deployment, "sl_936-2026-07-03T10:59");
-  assert.equal(ev2700.type, "Feature");
-  assert.deepEqual(ev2700.geometry, {
-    type: "Point",
-    coordinates: [18.946933, 69.643017],
-  });
-  assert.equal(ev2700.properties.gps_valid, true);
-  assert.equal(ev2700.properties.gps_lat_nmea, 6938.581);
-  assert.equal(ev2700.properties.gps_lon_nmea, 1856.816);
+  assert.equal(ev2700.source, "sl_936_20260705T105821_network_net_0.log");
+  assert.equal(ev2700.lon, 18.946933);
+  assert.equal(ev2700.lat, 69.643017);
+  assert.equal(ev2700.payload.deployment, "sl_936-2026-07-03T10:59");
+  assert.equal(ev2700.payload.gps_valid, true);
+  assert.equal(ev2700.payload.gps_lat_nmea, 6938.581);
+  assert.equal(ev2700.payload.gps_lon_nmea, 1856.816);
 
   // Dead-reckoning / invalid rows excluded
   assert.equal(
-    gpsEvents.find((e) => e.properties.source_id === 2703),
+    gpsEvents.find((e) => e.payload.source_id === 2703),
     undefined,
   );
   assert.equal(
-    gpsEvents.find((e) => e.properties.source_id === 2704),
+    gpsEvents.find((e) => e.payload.source_id === 2704),
     undefined,
   );
   assert.equal(
-    gpsEvents.find((e) => e.properties.source_id === 2705),
+    gpsEvents.find((e) => e.payload.source_id === 2705),
     undefined,
   );
 
@@ -272,29 +270,27 @@ Deno.test("July 2026 TSV fixture transformation: surface_movements, surface_even
   }
 
   assert.equal(surfaceEvents.length, 144);
-  const se1247 = surfaceEvents.find((e) => e.source_id === 1247);
+  const se1247 = surfaceEvents.find((e) => e.payload.source_id === 1247);
   assert.ok(se1247);
-  assert.equal(se1247.id, "sl_936:surface_events:1247");
+  assert.equal("id" in se1247, false);
   assert.equal(se1247.time, "2026-07-06T18:27:03.611175Z");
-  assert.deepEqual(se1247.geometry, {
-    type: "Point",
-    coordinates: [15.85855, 69.369667],
-  });
-  assert.deepEqual(se1247.next_waypoint, {
+  assert.equal(se1247.lon, 15.85855);
+  assert.equal(se1247.lat, 69.369667);
+  assert.deepEqual(se1247.payload.next_waypoint, {
     lat: 69.345333,
     lon: 15.790667,
     bearing_deg: 218,
     range_m: 3807,
   });
-  assert.equal(se1247.counts.mission_oddities, 1);
-  assert.equal(se1247.counts.total_warnings, 2);
+  assert.equal(se1247.payload.counts.mission_oddities, 1);
+  assert.equal(se1247.payload.counts.total_warnings, 2);
 
   // Nullable waypoint & counts on row 1388
-  const se1388 = surfaceEvents.find((e) => e.source_id === 1388);
+  const se1388 = surfaceEvents.find((e) => e.payload.source_id === 1388);
   assert.ok(se1388);
-  assert.equal(se1388.abort, true);
-  assert.equal(se1388.next_waypoint, null);
-  assert.deepEqual(se1388.counts, {
+  assert.equal(se1388.payload.abort, true);
+  assert.equal(se1388.payload.next_waypoint, null);
+  assert.deepEqual(se1388.payload.counts, {
     mission_errors: null,
     mission_oddities: null,
     mission_warnings: null,
@@ -308,7 +304,7 @@ Deno.test("July 2026 TSV fixture transformation: surface_movements, surface_even
 
   // Abort rows 1270, 1316, 1388
   assert.deepEqual(
-    surfaceAbortAlerts.map((a) => [a.source_id, a.alert_type]),
+    surfaceAbortAlerts.map((a) => [a.payload.source_id, a.payload.alert_type]),
     [
       [1270, "MS_ABORT_USER_INTERRUPT"],
       [1316, "MS_ABORT_SAMEDEPTH_FOR"],
@@ -317,9 +313,9 @@ Deno.test("July 2026 TSV fixture transformation: surface_movements, surface_even
   );
   for (const alert of surfaceAbortAlerts) {
     assert.equal(alert.substream, "alert");
-    assert.equal(alert.alert_source, "surface_events");
-    assert.equal(alert.severity, "error");
-    assert.equal(alert.acknowledged, false);
+    assert.equal(alert.payload.alert_source, "surface_events");
+    assert.equal(alert.payload.severity, "error");
+    assert.equal(alert.payload.acknowledged, false);
   }
 
   // 3. zmodem_transfers.tsv (371 rows -> 287 DOWNLOAD+COMPLETED)
@@ -348,18 +344,19 @@ Deno.test("July 2026 TSV fixture transformation: surface_movements, surface_even
   });
 
   assert.equal(fileEvents.length, 287);
-  const uniqueNames = new Set(fileEvents.map((e) => e.filename));
+  const uniqueNames = new Set(fileEvents.map((e) => e.payload.filename));
   assert.equal(uniqueNames.size, 286);
-  const dup0032 = fileEvents.filter((e) => e.filename === "00320000.scd");
+  const dup0032 = fileEvents.filter((e) => e.payload.filename === "00320000.scd");
   assert.equal(dup0032.length, 2);
 
-  const ev4746 = fileEvents.find((e) => e.transfer_id === 4746);
+  const ev4746 = fileEvents.find((e) => e.payload.transfer_id === 4746);
   assert.ok(ev4746);
+  assert.equal("id" in ev4746, false);
   assert.equal(ev4746.substream, "file");
   assert.equal(ev4746.source, "zmodem_transfers");
-  assert.equal(ev4746.filename, "00230002.scd");
-  assert.equal(ev4746.format, "dinkum_cbinary");
-  assert.equal(ev4746.num_bytes_transferred, 3639);
+  assert.equal(ev4746.payload.filename, "00230002.scd");
+  assert.equal(ev4746.payload.format, "dinkum_cbinary");
+  assert.equal(ev4746.payload.num_bytes_transferred, 3639);
   assert.equal(ev4746.time, "2026-07-06T20:10:44.209879Z");
 });
 
@@ -380,13 +377,14 @@ Deno.test("Alert & filesystem/log file transformers emit conforming NDJSON shape
     deployment_name: "sl_936-2026-07-03T10:59",
     glider_name: "sl_936",
   });
-  assert.equal(meaa.id, "sl_936:mission_execution_abort_alerts:42");
+  assert.equal("id" in meaa, false);
   assert.equal(meaa.substream, "alert");
-  assert.equal(meaa.alert_source, "mission_execution_abort_alerts");
-  assert.equal(meaa.severity, "error");
-  assert.equal(meaa.acknowledged, false);
+  assert.equal(meaa.source, "mission_execution_abort_alerts");
+  assert.equal(meaa.payload.alert_source, "mission_execution_abort_alerts");
+  assert.equal(meaa.payload.severity, "error");
+  assert.equal(meaa.payload.acknowledged, false);
   assert.equal(meaa.time, "2026-07-14T14:10:47.000Z");
-  assert.equal(meaa.mission_name, "arctic26.mi");
+  assert.equal(meaa.payload.mission_name, "arctic26.mi");
 
   const oob = transformOutOfBandAbortAlert({
     id: 7,
@@ -400,9 +398,9 @@ Deno.test("Alert & filesystem/log file transformers emit conforming NDJSON shape
     deployment_name: "sl_936-2026-07-03T10:59",
     glider_name: "sl_936",
   });
-  assert.equal(oob.id, "sl_936:out_of_band_abort_alerts:7");
-  assert.equal(oob.alert_source, "out_of_band_abort_alerts");
-  assert.equal(oob.acknowledged, true);
+  assert.equal("id" in oob, false);
+  assert.equal(oob.payload.alert_source, "out_of_band_abort_alerts");
+  assert.equal(oob.payload.acknowledged, true);
   assert.equal(oob.time, "2026-07-15T07:54:59.500Z");
 
   const gmca = transformGliderMissedConnectionAlert({
@@ -418,12 +416,12 @@ Deno.test("Alert & filesystem/log file transformers emit conforming NDJSON shape
     glider_name: null,
     log_file_path: "sl_936_20260720T080000_network_net_0.log",
   });
-  assert.equal(gmca.id, "sl_936:glider_missed_connection_alerts:99");
+  assert.equal("id" in gmca, false);
   assert.equal(gmca.platform, "sl_936");
-  assert.equal(gmca.alert_source, "glider_missed_connection_alerts");
-  assert.equal(gmca.severity, "warning");
-  assert.equal(gmca.prior_connection_id, 2200);
-  assert.equal(gmca.prior_connection_end, "2026-07-20T08:00:00.000Z");
+  assert.equal(gmca.payload.alert_source, "glider_missed_connection_alerts");
+  assert.equal(gmca.payload.severity, "warning");
+  assert.equal(gmca.payload.prior_connection_id, 2200);
+  assert.equal(gmca.payload.prior_connection_end, "2026-07-20T08:00:00.000Z");
 
   const fsEv = transformFilesystemFileEvent({
     platform: "sl_936",
@@ -451,6 +449,6 @@ Deno.test("Alert & filesystem/log file transformers emit conforming NDJSON shape
     lineCount: 25,
   });
   assert.equal(logEv.source, "logs");
-  assert.equal(logEv.format, "logs");
-  assert.equal(logEv.byte_offset_end, 1024);
+  assert.equal(logEv.payload.format, "logs");
+  assert.equal(logEv.payload.byte_offset_end, 1024);
 });
