@@ -77,6 +77,7 @@ function formatHumanSummary(
         `stagedFiles=${result.stagedFiles.length}`,
         `outboxEnqueued=${result.outboxEnqueued}`,
         `outboxDelivered=${result.outboxFlush.delivered}`,
+        `outboxFailed=${result.outboxFlush.failed}`,
       ].join(" | ");
     case "backfill-xba":
       return [
@@ -87,6 +88,7 @@ function formatHumanSummary(
         `converted=${result.converted}`,
         `pendingRetry=${result.pendingRetry}`,
         `outboxDelivered=${result.outboxFlush.delivered}`,
+        `outboxFailed=${result.outboxFlush.failed}`,
       ].join(" | ");
     case "retry-xba":
       return [

@@ -321,6 +321,11 @@ export async function flushOutbox(
       if (result.ok) {
         state.markOutboxDelivered(row.id, result.httpStatus ?? 200);
         delivered += 1;
+        if (delivered === 1 || delivered % 25 === 0) {
+          console.error(
+            `[outbox] delivered=${delivered} failed=${failed} attempted=${attempted} last=${row.endpoint} (${result.httpStatus ?? 200})`,
+          );
+        }
       } else {
         const nextAttempts = row.attempts + 1;
         state.markOutboxFailed(
@@ -332,6 +337,12 @@ export async function flushOutbox(
         failed += 1;
         if (nextAttempts >= maxAttempts) {
           deadLettered += 1;
+        }
+        if (failed <= 10 || failed % 25 === 0) {
+          const label = row.payload_path ? basename(row.payload_path) : row.id;
+          console.error(
+            `[outbox] FAIL #${failed} ${row.endpoint} ${label}: ${result.error ?? "RTD delivery failed"}`,
+          );
         }
       }
     }
