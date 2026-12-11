@@ -1,0 +1,15 @@
+{
+  "imports": {
+    "@std/ulid": "jsr:@std/ulid@^1.0.0",
+    "geojson": "npm:@types/geojson@^7946.0.16",
+    "@types/geojson": "npm:@types/geojson@^7946.0.16",
+    "postgres": "npm:postgres@^3.4.8",
+    "slocum-ts/": "./slocum/slocum-ts/"
+  },
+  "tasks": {
+    "bw_get": "deno run --unstable-kv -EN --env-file external/barentswatch/api/trackingbuoy/get_position.ts",
+    "bw_send": "deno run --unstable-kv -EN --env-file external/barentswatch/api/trackingbuoy/send_position.ts"
+  },
+  "unstable": ["kv"],
+  "vendor": true
+}

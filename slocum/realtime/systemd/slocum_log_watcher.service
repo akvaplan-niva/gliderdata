@@ -1,0 +1,17 @@
+# /etc/systemd/system/slocum_log_watcher.service
+[Unit]
+Description=Slocum real-time log file watcher
+After=network.target
+
+[Service]
+User=ubuntu
+EnvironmentFile=/home/ubuntu/gliderdata/.env
+ExecStart=/bin/bash -c '/home/ubuntu/gliderdata/slocum/realtime/slocum_log_watcher.bash'
+
+Restart=always
+RestartSec=10
+StandardOutput=append:/home/ubuntu/gliderdata/slocum/realtime/log/slocum_log_watcher.stdout
+StandardError=append:/home/ubuntu/gliderdata/slocum/realtime/log/slocum_log_watcher.stderr
+
+[Install]
+WantedBy=multi-user.target

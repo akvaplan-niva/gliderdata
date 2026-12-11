@@ -1,0 +1,72 @@
+#!/usr/bin/env bash
+set -euo pipefail
+shopt -s nullglob
+export TZ=UTC LC_ALL=C
+
+if (( $# < 1 || $# > 2 )); then
+  printf 'Usage: %s SOURCE_DIR [DEST_ROOT]\n' "$0" >&2
+  exit 2
+fi
+
+src=$(cd -- "$1" && pwd -L)
+root=$(realpath -m -- "${2:-/srv/r2/realtime/slocum}")
+glider=$(basename -- "$(dirname -- "$src")")
+
+printf 'Source:      %s\nDestination: %s/%s\nDates:       modification time (UTC)\n' \
+  "$src" "$root" "$glider"
+
+candidates=("$src"/*)
+
+if ((${#candidates[@]} == 0)); then
+  printf '\nNo matching files at source top level (*.?b? or *.?c?).\n'
+  exit 0
+fi
+
+copy_group() {
+  ((${#files[@]})) || return 0
+  local target="$root/$glider/$group"
+  printf '\n%6d files  %s/\n' "${#files[@]}" "$group"
+  mkdir -p -- "$target"
+  /usr/bin/rsync -ti --out-format='  %i %n%L' \
+    -- "${files[@]}" "$target/" </dev/null
+  checked=$((checked + ${#files[@]}))
+  group_count=$((group_count + 1))
+}
+
+# Read all modification times in one stat call; use their UTC dates.
+stat --printf='%y\0%n\0' -- "${candidates[@]}" |
+while IFS= read -r -d '' stamp && IFS= read -r -d '' file; do
+  [[ -f "$file" && ! -L "$file" ]] || continue
+
+  case "${file##*/}" in
+    *.??a) format='dinkum_ascii' ;;
+    *.?b?) format='dinkum_binary' ;;
+    *.?c?) format='dinkum_cbinary' ;;
+    *)     format='other' ;;
+  esac
+
+  day=${stamp:0:10}
+  printf '%s/%s/%s\0' "$format" "${day//-//}" "${file##*/}"
+done |
+sort -z |
+{
+  group=''
+  files=()
+  checked=0
+  group_count=0
+  while IFS= read -r -d '' record; do
+    next_group=${record%/*}
+    if [[ "$next_group" != "$group" ]]; then
+      copy_group
+      files=()
+      group=$next_group
+    fi
+    files+=("$src/${record##*/}")
+  done
+  copy_group
+  if ((checked == 0)); then
+    printf '\nNo matching regular files; nothing to copy.\n'
+  else
+    printf '\nChecked %d files in %d format/date groups.\n' "$checked" "$group_count"
+  fi
+}

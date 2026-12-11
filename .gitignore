@@ -22,3 +22,31 @@ dist/
 # slocum/wiring/*.svg
 # slocum/wiring/*.html
 # slocum/wiring/*.tsv
+
+# Secrets / local environment
+.env
+
+# Dependencies / vendored packages
+node_modules/
+vendor/
+
+azure/raw/
+idx/*.ndjson
+idx/echosounder/
+slocum/scripts/cache/*.cac
+slocum/realtime/log/
+slocum/realtime/database/sl936-forensics.tar.gz
+slocum/realtime/database/sl_936_2026-07_v2/
+slocum/sfmc/db/
+slocum/slocum-ts/
+external/barentswatch/ais/live_ais.ts
+gliderdata-stac/
+datasets_by_project/
+gliderdata.code-workspace
+/id.ts
+/kv.ts
+/todo.txt
+idx/create_echosunder_idx
+slocum/realtime/cache
+
+

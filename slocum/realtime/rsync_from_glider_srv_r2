@@ -1,0 +1,27 @@
+#!/usr/bin/env bash
+set -euo pipefail
+shopt -s nullglob
+
+if (( $# < 1 || $# > 2 )); then
+  printf 'Usage: %s FROM_GLIDER_DIR [DEST_ROOT]\n' "$0" >&2
+  exit 2
+fi
+
+src=$(cd -- "$1" && pwd -L)
+root=$(realpath -m -- "${2:-/srv/r2/realtime/slocum}")
+glider=$(basename -- "$(dirname -- "$src")")
+
+for file in "$src"/*.?b? "$src"/*.?c?; do
+  [[ -f "$file" && ! -L "$file" ]] || continue
+
+  case "${file##*.}" in
+    ?b?) format='dinkum_binary' ;;
+    ?c?) format='dinkum_cbinary' ;;
+  esac
+
+  # Use file modification time as received time, in the server's timezone.
+  day=$(date -r "$file" +%Y/%m/%d)
+  target="$root/$glider/$format/$day"
+  mkdir -p -- "$target"
+  rsync -ti -- "$file" "$target/"
+done
