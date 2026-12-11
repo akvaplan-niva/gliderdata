@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodic timer for Slocum Cloudflare R2 sync
+
+[Timer]
+OnBootSec=5min
+OnUnitActiveSec=1h
+Persistent=true
+Unit=slocum-r2-sync.service
+
+[Install]
+WantedBy=timers.target

@@ -1,0 +1,14 @@
+[Unit]
+Description=SFMC Slocum incremental events and data sync
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+User=ubuntu
+WorkingDirectory=/home/ubuntu/gliderdata
+EnvironmentFile=-/home/ubuntu/gliderdata/.env
+ExecStart=/home/ubuntu/gliderdata/slocum/sync/wrappers/slocum_sync_locked.bash sync
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,11 @@
+[Unit]
+Description=Periodic timer for SFMC Slocum incremental sync (missed-connection alerts and safety-net)
+
+[Timer]
+OnBootSec=2min
+OnUnitActiveSec=1h
+Persistent=true
+Unit=slocum-sync.service
+
+[Install]
+WantedBy=timers.target
