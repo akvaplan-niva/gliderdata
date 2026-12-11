@@ -99,9 +99,15 @@ export function buildStagedRelativePath(
   timestampIso: string,
   filename: string,
 ): { relativePath: string; datePartition: string } {
-  const safeGlider = sanitizeSegment(glider, "glider");
   const safeFilename = sanitizeSegment(filename, "filename");
   const { year, month, day } = utcDateParts(timestampIso);
+  if (format === "cache") {
+    return {
+      relativePath: `cac/${safeFilename}`,
+      datePartition: `${year}-${month}-${day}`,
+    };
+  }
+  const safeGlider = sanitizeSegment(glider, "glider");
   return {
     relativePath: `${safeGlider}/${format}/${year}/${month}/${day}/${safeFilename}`,
     datePartition: `${year}-${month}-${day}`,

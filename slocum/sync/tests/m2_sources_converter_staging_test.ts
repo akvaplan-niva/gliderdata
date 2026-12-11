@@ -368,6 +368,16 @@ Deno.test("staging.ts writes atomic layout under <stagingRoot>/<glider>/<format>
       "sl_936/dinkum_ascii/2026/07/06/08000000.sba",
     );
 
+    const stagedCac = await stageBytes({
+      stagingRoot,
+      glider: "sl_936",
+      format: "cache",
+      timestampIso: "2026-07-06T20:10:44.000Z",
+      filename: "6900778d.cac",
+      content: new TextEncoder().encode("s: t\n"),
+    });
+    assert.equal(stagedCac.relativePath, "cac/6900778d.cac");
+
     // Log partition uses filename timestamp over fallback mtime
     assert.equal(
       resolveLogPartitionIso(
