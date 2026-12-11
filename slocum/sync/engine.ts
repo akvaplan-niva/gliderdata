@@ -1,6 +1,9 @@
 import { join } from "node:path";
 import { ulid } from "@std/ulid";
-import { convertBinaryToXba } from "./converter.ts";
+import {
+  compressedSiblingForUncompressedBinary,
+  convertBinaryToXba,
+} from "./converter.ts";
 import { createDefaultSinkRouter, type SinkRouter } from "./sinks/router.ts";
 import { flushOutbox, type FlushOutboxSummary, RtdSink } from "./sinks/rtd.ts";
 import {
@@ -615,19 +618,21 @@ export class SyncEngine {
                   },
                   nowIso,
                 );
-                this.state.enqueueOutbox(
-                  {
-                    endpoint: "/slocum/xba",
-                    contentType: "text/plain",
-                    dedupKey: makeDedupKey(
-                      `xba:${glider}:${filename}:${sha256}`,
-                      this.config.force,
-                    ),
-                    payloadPath: stagedXba.absolutePath,
-                    glider,
-                  },
-                  nowIso,
-                );
+                if (conv.hasData) {
+                  this.state.enqueueOutbox(
+                    {
+                      endpoint: "/slocum/xba",
+                      contentType: "text/plain",
+                      dedupKey: makeDedupKey(
+                        `xba:${glider}:${conv.sha256}`,
+                        this.config.force,
+                      ),
+                      payloadPath: stagedXba.absolutePath,
+                      glider,
+                    },
+                    nowIso,
+                  );
+                }
               });
             } else {
               xbaPending += 1;
@@ -926,6 +931,30 @@ export class SyncEngine {
           sourcePath: bin.sourcePath,
         });
 
+        const compressedSibling = await compressedSiblingForUncompressedBinary(
+          bin.sourcePath,
+          bin.filename,
+        );
+        if (compressedSibling) {
+          const nowIso = this.now().toISOString();
+          this.state.upsertFile(
+            {
+              glider,
+              filename: bin.filename,
+              sha256: bin.sha256,
+              format: bin.format,
+              sourcePath: bin.sourcePath,
+              stagedPath: stagedBin.relativePath,
+              fileMtime: bin.mtimeIso,
+              byteSize: bin.byteSize,
+              status: "staged",
+            },
+            nowIso,
+          );
+          processedInRun.add(dedupId);
+          continue;
+        }
+
         const conv = await convertBinaryToXba({
           inputPath: bin.sourcePath,
           filename: bin.filename,
@@ -986,19 +1015,21 @@ export class SyncEngine {
               },
               nowIso,
             );
-            this.state.enqueueOutbox(
-              {
-                endpoint: "/slocum/xba",
-                contentType: "text/plain",
-                dedupKey: makeDedupKey(
-                  `xba:${glider}:${bin.filename}:${bin.sha256}`,
-                  this.config.force,
-                ),
-                payloadPath: stagedXba.absolutePath,
-                glider,
-              },
-              nowIso,
-            );
+            if (conv.hasData) {
+              this.state.enqueueOutbox(
+                {
+                  endpoint: "/slocum/xba",
+                  contentType: "text/plain",
+                  dedupKey: makeDedupKey(
+                    `xba:${glider}:${conv.sha256}`,
+                    this.config.force,
+                  ),
+                  payloadPath: stagedXba.absolutePath,
+                  glider,
+                },
+                nowIso,
+              );
+            }
             for (const batch of eventBatches) {
               this.state.enqueueOutbox(
                 {
@@ -1326,20 +1357,22 @@ export class SyncEngine {
             nowIso,
           );
           this.state.markXbaRetryResolved(row.id, nowIso);
-          const enq = this.state.enqueueOutbox(
-            {
-              endpoint: "/slocum/xba",
-              contentType: "text/plain",
-              dedupKey: makeDedupKey(
-                `xba:${row.glider}:${row.filename}:${row.sha256}`,
-                this.config.force,
-              ),
-              payloadPath: stagedXba.absolutePath,
-              glider: row.glider,
-            },
-            nowIso,
-          );
-          if (enq.inserted) outboxEnqueued += 1;
+          if (conv.hasData) {
+            const enq = this.state.enqueueOutbox(
+              {
+                endpoint: "/slocum/xba",
+                contentType: "text/plain",
+                dedupKey: makeDedupKey(
+                  `xba:${row.glider}:${conv.sha256}`,
+                  this.config.force,
+                ),
+                payloadPath: stagedXba.absolutePath,
+                glider: row.glider,
+              },
+              nowIso,
+            );
+            if (enq.inserted) outboxEnqueued += 1;
+          }
         });
         resolved += 1;
       } else {
@@ -1692,6 +1725,30 @@ export class SyncEngine {
       });
       stagedBinaries.push(stagedBin.relativePath);
 
+      const compressedSibling = await compressedSiblingForUncompressedBinary(
+        bin.sourcePath,
+        bin.filename,
+      );
+      if (compressedSibling) {
+        if (!this.config.dryRun) {
+          this.state.upsertFile(
+            {
+              glider: bin.glider,
+              filename: bin.filename,
+              sha256: bin.sha256,
+              format: bin.format,
+              sourcePath: bin.sourcePath,
+              stagedPath: stagedBin.relativePath,
+              fileMtime: bin.mtimeIso,
+              byteSize: bin.byteSize,
+              status: "staged",
+            },
+            this.now().toISOString(),
+          );
+        }
+        continue;
+      }
+
       const extraCacFiles = await this.getExtraCacsForGlider(
         bin.glider,
         gliderCacCache,
@@ -1741,20 +1798,22 @@ export class SyncEngine {
               },
               nowIso,
             );
-            const enq = this.state.enqueueOutbox(
-              {
-                endpoint: "/slocum/xba",
-                contentType: "text/plain",
-                dedupKey: makeDedupKey(
-                  `xba:${bin.glider}:${bin.filename}:${bin.sha256}`,
-                  this.config.force,
-                ),
-                payloadPath: stagedXba.absolutePath,
-                glider: bin.glider,
-              },
-              nowIso,
-            );
-            if (enq.inserted) outboxEnqueued += 1;
+            if (conv.hasData) {
+              const enq = this.state.enqueueOutbox(
+                {
+                  endpoint: "/slocum/xba",
+                  contentType: "text/plain",
+                  dedupKey: makeDedupKey(
+                    `xba:${bin.glider}:${conv.sha256}`,
+                    this.config.force,
+                  ),
+                  payloadPath: stagedXba.absolutePath,
+                  glider: bin.glider,
+                },
+                nowIso,
+              );
+              if (enq.inserted) outboxEnqueued += 1;
+            }
           });
         }
       } else {

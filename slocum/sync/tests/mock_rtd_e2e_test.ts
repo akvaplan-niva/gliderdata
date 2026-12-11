@@ -371,7 +371,9 @@ Deno.test("E2E sync via CLI subprocess: TSV + binaries + logs + mock RTD + sha25
       assert.equal(summary2.outboxFlush.attempted, 0);
       assert.equal(server.requests.length, 0);
 
-      // 3. Modify 08010000.sbd bytes (new sha256) and append to log -> reprocesses only changed items
+      // 3. Modify 08010000.sbd to uncompressed copy of 08000000.scd (new sha256,
+      //    same 8x3 sibling as 08000000.scd) and append to log -> stages raw .sbd
+      //    without duplicate XBA conversion/POST, while log increment is sent.
       await decompressScdToSbd(
         resolve(REPO_ROOT, "slocum/realtime/_testdata/08000000.scd"),
         join(fromGlider, "08010000.sbd"),
@@ -385,11 +387,11 @@ Deno.test("E2E sync via CLI subprocess: TSV + binaries + logs + mock RTD + sha25
       const summary3 = JSON.parse(res3.stdout);
       assert.equal(summary3.fromGlider.binariesProcessed, 1);
       assert.equal(summary3.fromGlider.binariesSkippedDedup, 2);
-      assert.equal(summary3.fromGlider.xbaConverted, 1);
+      assert.equal(summary3.fromGlider.xbaConverted, 0);
       assert.equal(summary3.logs.incrementsStaged, 1);
       assert.equal(
         server.requests.filter((r) => r.pathname === "/slocum/xba").length,
-        1,
+        0,
       );
     });
   } finally {

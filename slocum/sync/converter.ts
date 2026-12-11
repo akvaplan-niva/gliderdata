@@ -1,4 +1,4 @@
-import { basename, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { sha256Hex } from "./sources/filesystem.ts";
 import {
   fileExtensionLower,
@@ -53,6 +53,94 @@ export function hasValidDbdAscHeader(stdout: Uint8Array): boolean {
     stdout.subarray(0, Math.min(stdout.byteLength, 512)),
   );
   return head.includes(DBD_ASC_HEADER_PREFIX);
+}
+
+/**
+ * Returns true if a converted DBD_ASC (XBA) payload contains at least one
+ * non-empty data row after its ASCII header and 3 sensor metadata lines.
+ */
+export function hasXbaDataRows(stdout: Uint8Array): boolean {
+  if (!hasValidDbdAscHeader(stdout)) {
+    return false;
+  }
+  const text = new TextDecoder().decode(stdout);
+  const lines = text.split(/\r?\n/);
+
+  let numAsciiTags = 14;
+  let numLabelLines = 3;
+  for (let i = 0; i < Math.min(lines.length, 30); i++) {
+    const line = lines[i];
+    const sensorsMatch = line.match(/^sensors_per_cycle:\s*(\d+)/i);
+    if (sensorsMatch && Number(sensorsMatch[1]) === 0) {
+      return false;
+    }
+    const tagsMatch = line.match(/^num_ascii_tags:\s*(\d+)/i);
+    if (tagsMatch) {
+      numAsciiTags = Number(tagsMatch[1]);
+    }
+    const labelLinesMatch = line.match(/^num_label_lines:\s*(\d+)/i);
+    if (labelLinesMatch) {
+      numLabelLines = Number(labelLinesMatch[1]);
+    }
+  }
+
+  const dataStart = numAsciiTags + numLabelLines;
+  for (let i = dataStart; i < lines.length; i++) {
+    if (lines[i].trim().length > 0) {
+      return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * For an uncompressed dinkum binary (.sbd/.tbd/.dbd/.ebd), inspect its ASCII
+ * header for `the8x3_filename` and check whether the matching compressed sibling
+ * (.scd/.tcd/.dcd/.ecd) exists in the same directory.
+ */
+export async function compressedSiblingForUncompressedBinary(
+  filePath: string,
+  filename?: string,
+): Promise<string | null> {
+  const name = filename ?? basename(filePath);
+  if (!isUncompressedBinary(name)) {
+    return null;
+  }
+  const ext = fileExtensionLower(name); // .sbd, .tbd, .dbd, .ebd
+  const compressedExt = `.${ext[1]}cd`;
+
+  let headText = "";
+  try {
+    const file = await Deno.open(filePath, { read: true });
+    try {
+      const buf = new Uint8Array(2048);
+      const n = await file.read(buf);
+      if (n && n > 0) {
+        headText = new TextDecoder().decode(buf.subarray(0, n));
+      }
+    } finally {
+      file.close();
+    }
+  } catch {
+    return null;
+  }
+
+  const match = headText.match(/the8x3_filename:\s*([0-9A-Za-z._-]+)/i);
+  if (!match?.[1]) {
+    return null;
+  }
+  const stem = match[1].trim();
+  const siblingName = `${stem}${compressedExt}`;
+  const siblingPath = join(dirname(filePath), siblingName);
+  try {
+    const st = await Deno.stat(siblingPath);
+    if (st.isFile) {
+      return siblingName;
+    }
+  } catch {
+    // sibling does not exist
+  }
+  return null;
 }
 
 async function linkOrCopyFile(srcPath: string, destPath: string): Promise<void> {
@@ -151,6 +239,7 @@ export type ConvertBinaryResult =
     content: Uint8Array;
     sha256: string;
     byteSize: number;
+    hasData: boolean;
   }
   | {
     ok: false;
@@ -268,6 +357,7 @@ export async function convertBinaryToXba(
       content: dbdRes.stdout,
       sha256: sha256Hex(dbdRes.stdout),
       byteSize: dbdRes.stdout.byteLength,
+      hasData: hasXbaDataRows(dbdRes.stdout),
     };
   } finally {
     await Deno.remove(tmpDir, { recursive: true }).catch(() => {});
