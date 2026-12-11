@@ -44,7 +44,6 @@ if [ -s "$rt_xba_dir/$xba" ]; then
     -H "content-type: text/plain" \
     "$url"
   # -> Blob
-
 fi
 
 # 4. Send dinkum binary to cloud blob

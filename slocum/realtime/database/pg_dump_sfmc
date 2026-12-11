@@ -1,0 +1,5 @@
+#!/bin/bash
+pg_dump -U sfmc -d sfmc \
+  --schema-only --no-owner --no-privileges \
+  --file=sfmc-schema.sql
+
