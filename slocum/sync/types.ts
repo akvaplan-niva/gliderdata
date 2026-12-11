@@ -436,6 +436,8 @@ export interface SinkResult {
   httpStatus?: number;
   error?: string;
   count?: number;
+  retryAfterSeconds?: number;
+  permanent?: boolean;
 }
 
 export interface EventSink {

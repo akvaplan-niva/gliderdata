@@ -39,6 +39,31 @@ export interface FlushOutboxSummary {
 
 const DEFAULT_HTTP_TIMEOUT_MS = 30_000;
 const DEFAULT_MAX_OUTBOX_ATTEMPTS = 20;
+const MAX_RATE_LIMIT_WAITS_PER_ITEM = 5;
+const MAX_RATE_LIMIT_SLEEP_SECONDS = 120;
+
+function parseRetryAfterSeconds(
+  response: Response,
+  responseText: string,
+): number | undefined {
+  const header = response.headers.get("retry-after");
+  if (header) {
+    const n = Number(header.trim());
+    if (Number.isFinite(n) && n >= 0) return Math.ceil(n);
+  }
+  try {
+    const body = JSON.parse(responseText) as {
+      retryAfterSeconds?: unknown;
+      error?: { retryAfterSeconds?: unknown };
+    };
+    const raw = body?.error?.retryAfterSeconds ?? body?.retryAfterSeconds;
+    const n = Number(raw);
+    if (Number.isFinite(n) && n >= 0) return Math.ceil(n);
+  } catch {
+    // non-JSON response body
+  }
+  return undefined;
+}
 
 function encodeBase64Utf8(value: string): string {
   const bytes = new TextEncoder().encode(value);
@@ -134,10 +159,27 @@ export class RtdSink implements EventSink, XbaSink {
         };
       }
 
+      // RTD /slocum/xba returns 409 Conflict when the file is already ingested.
+      if (endpoint === "/slocum/xba" && response.status === 409) {
+        return {
+          sink: this.name,
+          ok: true,
+          httpStatus: response.status,
+          count,
+        };
+      }
+
       const snippet = responseText.trim().slice(0, 300);
       const rawErr = snippet
         ? `HTTP ${response.status} ${response.statusText}: ${snippet}`
         : `HTTP ${response.status} ${response.statusText}`.trim();
+
+      const retryAfterSeconds = response.status === 429
+        ? (parseRetryAfterSeconds(response, responseText) ?? 15)
+        : undefined;
+      const permanent = endpoint === "/slocum/xba" &&
+        response.status === 400 &&
+        responseText.includes("No XBA data");
 
       return {
         sink: this.name,
@@ -145,6 +187,8 @@ export class RtdSink implements EventSink, XbaSink {
         httpStatus: response.status,
         error: sanitizeRtdError(rawErr, this.rtdPassword, this.rtdUser),
         count,
+        retryAfterSeconds,
+        permanent,
       };
     } catch (err) {
       const msg = err instanceof Error ? err.message : String(err);
@@ -317,7 +361,25 @@ export async function flushOutbox(
       seenIds.add(row.id);
       attempted += 1;
 
-      const result = await deliverOutboxRow(row, rtdSink);
+      let result = await deliverOutboxRow(row, rtdSink);
+      let rateLimitWaits = 0;
+      while (
+        !result.ok &&
+        result.httpStatus === 429 &&
+        rateLimitWaits < MAX_RATE_LIMIT_WAITS_PER_ITEM
+      ) {
+        rateLimitWaits += 1;
+        const sleepSec = Math.min(
+          Math.max(1, (result.retryAfterSeconds ?? 15) + 1),
+          MAX_RATE_LIMIT_SLEEP_SECONDS,
+        );
+        console.error(
+          `[outbox] rate-limited (429) on ${row.endpoint}; sleeping ${sleepSec}s before retry (${rateLimitWaits}/${MAX_RATE_LIMIT_WAITS_PER_ITEM})`,
+        );
+        await new Promise((r) => setTimeout(r, sleepSec * 1000));
+        result = await deliverOutboxRow(row, rtdSink);
+      }
+
       if (result.ok) {
         state.markOutboxDelivered(row.id, result.httpStatus ?? 200);
         delivered += 1;
@@ -327,15 +389,16 @@ export async function flushOutbox(
           );
         }
       } else {
+        const effectiveMaxAttempts = result.permanent ? 1 : maxAttempts;
         const nextAttempts = row.attempts + 1;
         state.markOutboxFailed(
           row.id,
           result.httpStatus ?? null,
           result.error ?? "RTD delivery failed",
-          maxAttempts,
+          effectiveMaxAttempts,
         );
         failed += 1;
-        if (nextAttempts >= maxAttempts) {
+        if (nextAttempts >= effectiveMaxAttempts) {
           deadLettered += 1;
         }
         if (failed <= 10 || failed % 25 === 0) {
